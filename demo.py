@@ -20,7 +20,7 @@ import time
 import argparse
 import threading
 import subprocess
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from dotenv import load_dotenv
 from ultralytics import YOLO
@@ -364,11 +364,15 @@ def main():
             if dt <= 0 or dt > 1.0:
                 dt = 1.0 / fps
 
-            results = model.track(frame, persist=True, verbose=False,
-                                  imgsz=INFERENCE_IMGSZ, device=device, half=(device == "cuda"))
+            # NEWER AND MAYBE YUCKIER
+            # results = model.track(frame, persist=True, tracker="botsort.yaml", verbose=False,
+            #                       imgsz=INFERENCE_IMGSZ, device=device, half=(device == "cuda"))
+
+            results = model.track(frame, persist=True, verbose=False)
+
 
             vis_frame = frame.copy()
-            now = datetime.now().isoformat()
+            now = datetime.now(timezone.utc).isoformat()
 
             for box in results[0].boxes:
                 x1, y1, x2, y2 = map(int, box.xyxy[0])
