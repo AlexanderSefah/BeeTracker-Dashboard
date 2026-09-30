@@ -24,7 +24,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from dotenv import load_dotenv
 from ultralytics import YOLO
-from supabase import create_client, Client
+# from supabase import create_client, Client
+from sqlalchemy import insert, text
+from sqlite_database import engine, bee_frame_observation
 import torch
 
 
@@ -34,7 +36,7 @@ load_dotenv()
 RTSP_URL = os.getenv("RTSP_URL")
 PUBLISH_URL = os.getenv("PUBLISH_URL", "rtsp://localhost:8554/processed")
 
-MODEL_PATH = "bee.pt"
+MODEL_PATH = "best.pt"
 INFERENCE_IMGSZ = 1024
 OUTPUT_DIR = Path("output")
 
@@ -196,66 +198,151 @@ class StreamPublisher:
 
 # Supabase Setup
 
-SUPABASE_URL = os.environ.get("SUPABASE_URL")
-SUPABASE_KEY = os.environ.get("SUPABASE_KEY")
+# SUPABASE_URL = os.environ.get("SUPABASE_URL")
+# SUPABASE_KEY = os.environ.get("SUPABASE_KEY")
 
-if not SUPABASE_URL or not SUPABASE_KEY:
-    print("WARNING: SUPABASE_URL and SUPABASE_KEY not set in .env")
-    print("         Data will only be saved locally.")
-    db = None
-else:
-    db: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
-    print(f"Connected to Supabase: {SUPABASE_URL}")
+# if not SUPABASE_URL or not SUPABASE_KEY:
+#     print("WARNING: SUPABASE_URL and SUPABASE_KEY not set in .env")
+#     print("         Data will only be saved locally.")
+#     db = None
+# else:
+#     db: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+#     print(f"Connected to Supabase: {SUPABASE_URL}")
 
+# SQLite / SQLAlchemy Setup
+
+
+# OLD SUPABASE FUNCTIONS
+
+# def upload_batch(rows):
+#     if db is None or not rows:
+#         return
+#     try:
+#         db.table("bee_frame_observation").insert(rows).execute()
+#     except Exception as e:
+#         print(f"  Supabase upload error: {e}")
+
+
+# def update_minute_summary():
+#     if db is None:
+#         return
+#     try:
+#         db.rpc("execute_sql", {
+#             "sql": """
+#             INSERT INTO bees_summary_per_minute (
+#                 bee_id, minute_bucket, avg_speed, mean_huddling, avg_temp
+#             )
+#             SELECT
+#                 bee_id,
+#                 date_trunc('minute', time_stamp) AS minute_bucket,
+#                 AVG(speed) AS avg_speed,
+#                 NULL::double precision AS mean_huddling,
+#                 NULL::double precision AS avg_temp
+#             FROM bee_frame_observation
+#             WHERE time_stamp >= NOW() - INTERVAL '2 minutes'
+#             GROUP BY bee_id, date_trunc('minute', time_stamp)
+#             ON CONFLICT (bee_id, minute_bucket)
+#             DO UPDATE SET
+#                 avg_speed = EXCLUDED.avg_speed,
+#                 mean_huddling = EXCLUDED.mean_huddling,
+#                 avg_temp = EXCLUDED.avg_temp;
+#             """
+#         }).execute()
+#     except Exception as e:
+#         print(f"  Minute summary error: {e}")
+
+
+# def flush_old_bee_frames():
+#     if db is None:
+#         return
+#     try:
+#         db.rpc("execute_sql", {
+#             "sql": """
+#             DELETE FROM bee_frame_observation
+#             WHERE time_stamp < NOW() - INTERVAL '2 hours';
+#             """
+#         }).execute()
+#     except Exception as e:
+#         print(f"  Deletion error: {e}")
+
+
+print("Using SQLite database: bee_tracker.db")
 
 def upload_batch(rows):
-    if db is None or not rows:
+    """Insert a batch of bee observations into SQLite."""
+    if not rows:
         return
+
     try:
-        db.table("bee_frame_observation").insert(rows).execute()
+        with engine.begin() as connection:
+            connection.execute(
+                insert(bee_frame_observation),
+                rows,
+            )
+
     except Exception as e:
-        print(f"  Supabase upload error: {e}")
+        print(f"  SQLite upload error: {e}")
 
 
 def update_minute_summary():
-    if db is None:
-        return
+    """Create/update per-bee minute summaries."""
+
     try:
-        db.rpc("execute_sql", {
-            "sql": """
-            INSERT INTO bees_summary_per_minute (
-                bee_id, minute_bucket, avg_speed, mean_huddling, avg_temp
+        with engine.begin() as connection:
+            connection.execute(
+                text("""
+                    INSERT INTO bees_summary_per_minute (
+                        bee_id,
+                        minute_bucket,
+                        avg_speed,
+                        mean_huddling
+                    )
+
+                    SELECT
+                        bee_id,
+                        strftime(
+                            '%Y-%m-%d %H:%M:00',
+                            time_stamp
+                        ) AS minute_bucket,
+                        AVG(speed) AS avg_speed,
+                        NULL AS mean_huddling
+
+                    FROM bee_frame_observation
+
+                    WHERE datetime(time_stamp)
+                        >= datetime('now', '-2 minutes')
+
+                    GROUP BY
+                        bee_id,
+                        strftime(
+                            '%Y-%m-%d %H:%M:00',
+                            time_stamp
+                        )
+
+                    ON CONFLICT (bee_id, minute_bucket)
+                    DO UPDATE SET
+                        avg_speed = excluded.avg_speed,
+                        mean_huddling = excluded.mean_huddling;
+                """)
             )
-            SELECT
-                bee_id,
-                date_trunc('minute', time_stamp) AS minute_bucket,
-                AVG(speed) AS avg_speed,
-                NULL::double precision AS mean_huddling,
-                NULL::double precision AS avg_temp
-            FROM bee_frame_observation
-            WHERE time_stamp >= NOW() - INTERVAL '2 minutes'
-            GROUP BY bee_id, date_trunc('minute', time_stamp)
-            ON CONFLICT (bee_id, minute_bucket)
-            DO UPDATE SET
-                avg_speed = EXCLUDED.avg_speed,
-                mean_huddling = EXCLUDED.mean_huddling,
-                avg_temp = EXCLUDED.avg_temp;
-            """
-        }).execute()
+
     except Exception as e:
         print(f"  Minute summary error: {e}")
 
 
 def flush_old_bee_frames():
-    if db is None:
-        return
+    """Delete observations older than two hours."""
+
     try:
-        db.rpc("execute_sql", {
-            "sql": """
-            DELETE FROM bee_frame_observation
-            WHERE time_stamp < NOW() - INTERVAL '2 hours';
-            """
-        }).execute()
+        with engine.begin() as connection:
+            connection.execute(
+                text("""
+                    DELETE FROM bee_frame_observation
+                    WHERE datetime(time_stamp)
+                        < datetime('now', '-2 hours');
+                """)
+            )
+
     except Exception as e:
         print(f"  Deletion error: {e}")
 
@@ -364,7 +451,7 @@ def main():
             if dt <= 0 or dt > 1.0:
                 dt = 1.0 / fps
 
-            # NEWER AND MAYBE YUCKIER
+            # Newer, doesn't run as well on old beehive setup
             # results = model.track(frame, persist=True, tracker="botsort.yaml", verbose=False,
             #                       imgsz=INFERENCE_IMGSZ, device=device, half=(device == "cuda"))
 
@@ -372,7 +459,7 @@ def main():
 
 
             vis_frame = frame.copy()
-            now = datetime.now(timezone.utc).isoformat()
+            now = datetime.now(timezone.utc)#.isoformat()
 
             for box in results[0].boxes:
                 x1, y1, x2, y2 = map(int, box.xyxy[0])
@@ -472,8 +559,7 @@ def main():
     final_fps = frame_num / elapsed if elapsed > 0 else 0
     print(f"\n{frame_num} frames in {elapsed:.1f}s ({final_fps:.1f} FPS)")
     print(f"Local backup: {csv_path}")
-    if db:
-        print("Data uploaded to Supabase: bee_frame_observation table")
+    print("Data saved to SQLite: bee_tracker.db")
 
 
 if __name__ == "__main__":

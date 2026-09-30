@@ -64,20 +64,14 @@ from sqlalchemy import (
 )
 
 
-# ---------------------------------------------------------
 # Database location
-# ---------------------------------------------------------
-
 DB_PATH = Path(__file__).with_name("bee_tracker.db")
 
 engine = create_engine(
-    f"sqlite:///{DB_PATH}"
+    f"sqlite:///{DB_PATH}",
+    connect_args={"timeout": 30, "check_same_thread": False}
 )
 
-
-# ---------------------------------------------------------
-# Enable SQLite foreign-key enforcement
-# ---------------------------------------------------------
 
 @event.listens_for(engine, "connect")
 def enable_foreign_keys(dbapi_connection, connection_record):
@@ -85,13 +79,8 @@ def enable_foreign_keys(dbapi_connection, connection_record):
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
 
-
 metadata = MetaData()
 
-
-# ---------------------------------------------------------
-# bees
-# ---------------------------------------------------------
 
 bees = Table(
     "bees",
@@ -105,16 +94,10 @@ bees = Table(
 )
 
 
-# ---------------------------------------------------------
-# bee_frame_observation
-# ---------------------------------------------------------
-
 bee_frame_observation = Table(
     "bee_frame_observation",
     metadata,
 
-    # SQLite needs INTEGER PRIMARY KEY for automatic ID generation.
-    # This still represents the PostgreSQL BIGINT conceptually.
     Column(
         "observation_id",
         BigInteger().with_variant(Integer, "sqlite"),
@@ -141,8 +124,6 @@ bee_frame_observation = Table(
         nullable=False,
     ),
 
-    # SQLite equivalent of:
-    # (time_stamp AT TIME ZONE 'UTC')::date
     Column(
         "date",
         Date,
@@ -166,19 +147,11 @@ bee_frame_observation = Table(
 )
 
 
-# Index:
-# CREATE INDEX idx_bfo_timestamp
-# ON bee_frame_observation(time_stamp);
-
 Index(
     "idx_bfo_timestamp",
     bee_frame_observation.c.time_stamp,
 )
 
-
-# Index:
-# CREATE INDEX idx_bfo_bee_timestamp
-# ON bee_frame_observation(bee_id, time_stamp);
 
 Index(
     "idx_bfo_bee_timestamp",
@@ -186,10 +159,6 @@ Index(
     bee_frame_observation.c.time_stamp,
 )
 
-
-# ---------------------------------------------------------
-# bees_summary_per_minute
-# ---------------------------------------------------------
 
 bees_summary_per_minute = Table(
     "bees_summary_per_minute",
@@ -219,11 +188,6 @@ bees_summary_per_minute = Table(
     ),
 )
 
-
-# ---------------------------------------------------------
-# environment_summary_per_minute
-# ---------------------------------------------------------
-
 environment_summary_per_minute = Table(
     "environment_summary_per_minute",
     metadata,
@@ -246,10 +210,7 @@ environment_summary_per_minute = Table(
 )
 
 
-# ---------------------------------------------------------
 # colony_summary_hourly
-# ---------------------------------------------------------
-
 colony_summary_hourly = Table(
     "colony_summary_hourly",
     metadata,
@@ -277,15 +238,10 @@ colony_summary_hourly = Table(
 )
 
 
-# ---------------------------------------------------------
 # Create database
-# ---------------------------------------------------------
-
 def create_database():
     metadata.create_all(engine)
 
-    # Automatically create a bee row whenever a new bee_id
-    # appears in bee_frame_observation.
     with engine.begin() as connection:
         connection.exec_driver_sql("""
             CREATE TRIGGER IF NOT EXISTS create_bee_before_observation
