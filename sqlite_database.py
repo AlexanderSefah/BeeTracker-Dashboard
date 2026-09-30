@@ -1,4 +1,6 @@
 """
+Running this script creates the SQLite database file `bee_tracker.db` used by the program
+
 Schema:
 
 CREATE TABLE bees (
@@ -67,17 +69,15 @@ from sqlalchemy import (
 # Database location
 DB_PATH = Path(__file__).with_name("bee_tracker.db")
 
-engine = create_engine(
-    f"sqlite:///{DB_PATH}",
-    connect_args={"timeout": 30, "check_same_thread": False}
-)
 
+engine = create_engine(f"sqlite:///{DB_PATH}")
 
 @event.listens_for(engine, "connect")
 def enable_foreign_keys(dbapi_connection, connection_record):
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
+
 
 metadata = MetaData()
 
@@ -86,11 +86,7 @@ bees = Table(
     "bees",
     metadata,
 
-    Column(
-        "bee_id",
-        Integer,
-        primary_key=True,
-    ),
+    Column("bee_id", Integer, primary_key=True),
 )
 
 
@@ -98,52 +94,21 @@ bee_frame_observation = Table(
     "bee_frame_observation",
     metadata,
 
-    Column(
-        "observation_id",
-        BigInteger().with_variant(Integer, "sqlite"),
-        primary_key=True,
-        autoincrement=True,
-    ),
+    Column("observation_id", BigInteger().with_variant(Integer, "sqlite"), primary_key=True, autoincrement=True),
 
-    Column(
-        "bee_id",
-        Integer,
-        ForeignKey("bees.bee_id"),
-        nullable=False,
-    ),
+    Column("bee_id", Integer, ForeignKey("bees.bee_id"), nullable=False),
 
-    Column(
-        "frame",
-        Integer,
-        nullable=False,
-    ),
+    Column("frame", Integer, nullable=False),
 
-    Column(
-        "time_stamp",
-        DateTime(timezone=True),
-        nullable=False,
-    ),
+    Column("time_stamp", DateTime(timezone=True), nullable=False),
 
-    Column(
-        "date",
-        Date,
-        Computed("date(time_stamp)", persisted=True),
-    ),
+    Column("date", Date, Computed("date(time_stamp)", persisted=True)),
 
-    Column(
-        "x_coord",
-        Float,
-    ),
+    Column("x_coord", Float),
 
-    Column(
-        "y_coord",
-        Float,
-    ),
+    Column("y_coord", Float),
 
-    Column(
-        "speed",
-        Float,
-    ),
+    Column("speed", Float),
 )
 
 
@@ -151,7 +116,6 @@ Index(
     "idx_bfo_timestamp",
     bee_frame_observation.c.time_stamp,
 )
-
 
 Index(
     "idx_bfo_bee_timestamp",
@@ -164,84 +128,47 @@ bees_summary_per_minute = Table(
     "bees_summary_per_minute",
     metadata,
 
-    Column(
-        "bee_id",
-        Integer,
-        ForeignKey("bees.bee_id"),
-        primary_key=True,
-    ),
+    Column("bee_id", Integer, ForeignKey("bees.bee_id"), primary_key=True),
 
-    Column(
-        "minute_bucket",
-        DateTime(timezone=True),
-        primary_key=True,
-    ),
+    Column("minute_bucket", DateTime(timezone=True), primary_key=True),
 
-    Column(
-        "avg_speed",
-        Float,
-    ),
+    Column("avg_speed", Float),
 
-    Column(
-        "mean_huddling",
-        Float,
-    ),
+    Column("mean_huddling", Float),
 )
+
 
 environment_summary_per_minute = Table(
     "environment_summary_per_minute",
     metadata,
 
-    Column(
-        "minute_bucket",
-        DateTime(timezone=True),
-        primary_key=True,
-    ),
+    Column("minute_bucket", DateTime(timezone=True), primary_key=True),
 
-    Column(
-        "avg_temp",
-        Float,
-    ),
+    Column("avg_temp", Float),
 
-    Column(
-        "avg_humidity",
-        Float,
-    ),
+    Column("avg_humidity", Float),
 )
 
 
-# colony_summary_hourly
 colony_summary_hourly = Table(
     "colony_summary_hourly",
     metadata,
 
-    Column(
-        "hour_bucket",
-        DateTime(timezone=True),
-        primary_key=True,
-    ),
+    Column("hour_bucket", DateTime(timezone=True), primary_key=True),
 
-    Column(
-        "avg_colony_speed",
-        Float,
-    ),
+    Column("avg_colony_speed", Float),
 
-    Column(
-        "total_huddle_clusters",
-        Integer,
-    ),
+    Column("total_huddle_clusters", Integer),
 
-    Column(
-        "avg_cluster_size",
-        Float,
-    ),
+    Column("avg_cluster_size", Float),
 )
 
 
-# Create database
 def create_database():
     metadata.create_all(engine)
 
+    # Automatically create a bee row whenever a new bee_id
+    # appears in bee_frame_observation.
     with engine.begin() as connection:
         connection.exec_driver_sql("""
             CREATE TRIGGER IF NOT EXISTS create_bee_before_observation
