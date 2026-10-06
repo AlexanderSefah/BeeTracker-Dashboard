@@ -196,9 +196,9 @@ class StreamPublisher:
                 self.proc.kill()
 
 
-# DB setup
-use_local = True #local db boolean from env file
-use_cloud = True #cloud db boolean from env file
+# DB setup - use boolean values in .env file to set which db to use
+use_local = os.environ.get("USE_LOCAL")
+use_cloud = os.environ.get("USE_CLOUD") 
 
 # Supabase Setup
 
