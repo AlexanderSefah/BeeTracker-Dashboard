@@ -196,79 +196,83 @@ class StreamPublisher:
                 self.proc.kill()
 
 
+# DB setup - use boolean values in .env file to set which db to use
+use_local = os.environ.get("USE_LOCAL")
+use_cloud = os.environ.get("USE_CLOUD") 
+
 # Supabase Setup
 
-# SUPABASE_URL = os.environ.get("SUPABASE_URL")
-# SUPABASE_KEY = os.environ.get("SUPABASE_KEY")
+SUPABASE_URL = os.environ.get("SUPABASE_URL")
+SUPABASE_KEY = os.environ.get("SUPABASE_KEY")
 
-# if not SUPABASE_URL or not SUPABASE_KEY:
-#     print("WARNING: SUPABASE_URL and SUPABASE_KEY not set in .env")
-#     print("         Data will only be saved locally.")
-#     db = None
-# else:
-#     db: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
-#     print(f"Connected to Supabase: {SUPABASE_URL}")
+if not SUPABASE_URL or not SUPABASE_KEY:
+    print("WARNING: SUPABASE_URL and SUPABASE_KEY not set in .env")
+    print("         Data will only be saved locally.")
+    db = None
+else:
+    db: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
+    print(f"Connected to Supabase: {SUPABASE_URL}")
 
 # SQLite / SQLAlchemy Setup
 
 
 # OLD SUPABASE FUNCTIONS
 
-# def upload_batch(rows):
-#     if db is None or not rows:
-#         return
-#     try:
-#         db.table("bee_frame_observation").insert(rows).execute()
-#     except Exception as e:
-#         print(f"  Supabase upload error: {e}")
+def upload_batch_cloud(rows):
+    if db is None or not rows:
+        return
+    try:
+        db.table("bee_frame_observation").insert(rows).execute()
+    except Exception as e:
+        print(f"  Supabase upload error: {e}")
 
 
-# def update_minute_summary():
-#     if db is None:
-#         return
-#     try:
-#         db.rpc("execute_sql", {
-#             "sql": """
-#             INSERT INTO bees_summary_per_minute (
-#                 bee_id, minute_bucket, avg_speed, mean_huddling, avg_temp
-#             )
-#             SELECT
-#                 bee_id,
-#                 date_trunc('minute', time_stamp) AS minute_bucket,
-#                 AVG(speed) AS avg_speed,
-#                 NULL::double precision AS mean_huddling,
-#                 NULL::double precision AS avg_temp
-#             FROM bee_frame_observation
-#             WHERE time_stamp >= NOW() - INTERVAL '2 minutes'
-#             GROUP BY bee_id, date_trunc('minute', time_stamp)
-#             ON CONFLICT (bee_id, minute_bucket)
-#             DO UPDATE SET
-#                 avg_speed = EXCLUDED.avg_speed,
-#                 mean_huddling = EXCLUDED.mean_huddling,
-#                 avg_temp = EXCLUDED.avg_temp;
-#             """
-#         }).execute()
-#     except Exception as e:
-#         print(f"  Minute summary error: {e}")
+def update_minute_summary_cloud():
+    if db is None:
+        return
+    try:
+        db.rpc("execute_sql", {
+            "sql": """
+            INSERT INTO bees_summary_per_minute (
+                bee_id, minute_bucket, avg_speed, mean_huddling, avg_temp
+            )
+            SELECT
+                bee_id,
+                date_trunc('minute', time_stamp) AS minute_bucket,
+                AVG(speed) AS avg_speed,
+                NULL::double precision AS mean_huddling,
+                NULL::double precision AS avg_temp
+            FROM bee_frame_observation
+            WHERE time_stamp >= NOW() - INTERVAL '2 minutes'
+            GROUP BY bee_id, date_trunc('minute', time_stamp)
+            ON CONFLICT (bee_id, minute_bucket)
+            DO UPDATE SET
+                avg_speed = EXCLUDED.avg_speed,
+                mean_huddling = EXCLUDED.mean_huddling,
+                avg_temp = EXCLUDED.avg_temp;
+            """
+        }).execute()
+    except Exception as e:
+        print(f"  Minute summary error: {e}")
 
 
-# def flush_old_bee_frames():
-#     if db is None:
-#         return
-#     try:
-#         db.rpc("execute_sql", {
-#             "sql": """
-#             DELETE FROM bee_frame_observation
-#             WHERE time_stamp < NOW() - INTERVAL '2 hours';
-#             """
-#         }).execute()
-#     except Exception as e:
-#         print(f"  Deletion error: {e}")
+def flush_old_bee_frames_cloud():
+    if db is None:
+        return
+    try:
+        db.rpc("execute_sql", {
+            "sql": """
+            DELETE FROM bee_frame_observation
+            WHERE time_stamp < NOW() - INTERVAL '2 hours';
+            """
+        }).execute()
+    except Exception as e:
+        print(f"  Deletion error: {e}")
 
 
 print("Using SQLite database: bee_tracker.db")
 
-def upload_batch(rows):
+def upload_batch_local(rows):
     """Insert a batch of bee observations into SQLite."""
     if not rows:
         return
@@ -284,7 +288,7 @@ def upload_batch(rows):
         print(f"  SQLite upload error: {e}")
 
 
-def update_minute_summary():
+def update_minute_summary_local():
     """Create/update per-bee minute summaries."""
 
     try:
@@ -330,7 +334,7 @@ def update_minute_summary():
         print(f"  Minute summary error: {e}")
 
 
-def flush_old_bee_frames():
+def flush_old_bee_frames_local():
     """Delete observations older than two hours."""
 
     try:
@@ -345,6 +349,27 @@ def flush_old_bee_frames():
 
     except Exception as e:
         print(f"  Deletion error: {e}")
+
+
+
+def flush_old_bee_frames():
+    if use_local:
+        flush_old_bee_frames_local()
+    if use_cloud:
+        flush_old_bee_frames_cloud()
+
+def update_minute_summary():
+    if use_local:
+        update_minute_summary_local()
+    if use_cloud:
+        update_minute_summary_cloud()
+
+def upload_batch(rows):
+    if use_local:
+        upload_batch_local(rows)
+    if use_cloud:
+        upload_batch_cloud(rows)
+
 
 
 def flush_worker():
