@@ -26,6 +26,9 @@ from dotenv import load_dotenv
 from ultralytics import YOLO
 from supabase import create_client, Client
 import torch
+from database import Base, engine, SessionLocal
+from models import Bee, BeeFrameObservation
+from sqlalchemy.orm import Session
 
 
 # Config
@@ -209,8 +212,51 @@ else:
 
 
 def upload_batch(rows):
-    if db is None or not rows:
+    if not rows:
         return
+
+    # Save observations to the local SQLite database
+    session = SessionLocal()
+
+    try:
+        bee_ids = {row["bee_id"] for row in rows if row["bee_id"] >= 0}
+
+        for bee_id in bee_ids:
+            if session.get(Bee, bee_id) is None:
+                session.add(Bee(bee_id=bee_id))
+
+        session.flush()
+
+        for row in rows:
+            if row["bee_id"] < 0:
+                continue
+
+            timestamp = datetime.fromisoformat(row["time_stamp"])
+
+            observation = BeeFrameObservation(
+                bee_id=row["bee_id"],
+                frame=row["frame"],
+                time_stamp=timestamp,
+                x_coord=row["x_coord"],
+                y_coord=row["y_coord"],
+                speed=row["speed"],
+            )
+            session.add(observation)
+
+        session.commit()
+        print(f"  Saved {len(rows)} observations to SQLite")
+
+    except Exception as e:
+        session.rollback()
+        print(f"  SQLite save error: {e}")
+
+    finally:
+        session.close()
+
+    # Keep the existing Supabase upload
+    if db is None:
+        return
+
     try:
         db.table("bee_frame_observation").insert(rows).execute()
     except Exception as e:
