@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from dotenv import load_dotenv
 from ultralytics import YOLO
-# from supabase import create_client, Client
+from supabase import create_client, Client
 from sqlalchemy import insert, text
 from sqlite_database import engine, bee_frame_observation
 import torch
