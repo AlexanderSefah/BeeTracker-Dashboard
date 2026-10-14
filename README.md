@@ -1,6 +1,6 @@
 # beeTracker
 
-Real-time bee tracking. A Raspberry Pi films a behavioral box and streams the video over RTSP. A second machine with an NVIDIA GPU pulls that stream, detects and tracks the bees, and writes telemetry to a local CSV and to Supabase. It can also re-publish the annotated video so it can be watched in a browser.
+Real-time bee tracking. A Raspberry Pi films a behavioral box and streams the video over RTSP. A second machine with an NVIDIA GPU pulls that stream, detects and tracks the bees, and writes telemetry to a local CSV, a local SQlite database, and to Supabase. It can also re-publish the annotated video so it can be watched in a browser.
 
 There are two entry points, and they are easy to mix up:
 
@@ -29,6 +29,12 @@ Tracking machine (both scripts)
           -> Supabase (bee_frame_observation, bees_summary_per_minute)
 
 Tracking machine (demo.py only)
+    RTSP in -> YOLO11 detection -> BoT-SORT tracking -> speed / idle / trails
+            -> output/telemetry_*.csv
+            -> Supabase (bee_frame_observation, bees_summary_per_minute)
+            -> SQLite (bee_frame_observation, bees_summary_per_minute)
+
+Tracking machine (demo.py only)
   annotated frames -> ffmpeg (h264_nvenc or libx264) -> rtsp://localhost:8554/processed
                    -> mediamtx -> HLS at http://localhost:8888/processed/index.m3u8
 ```
@@ -41,7 +47,7 @@ A background thread (`LatestFrameGrabber`) keeps only the newest frame from the 
 
 Speed is the pixel distance a bee moved, converted to meters with `DISH_DIAMETER_METERS` (0.1) and `DISH_DIAMETER_PIXELS` (920), divided by that time step. A bee counts as idle below `IDLE_SPEED_THRESHOLD` (0.01 m/s). These constants sit at the top of each script. Re-measure the pixel diameter if the camera, its resolution or the dish changes.
 
-Rows go to Supabase in batches of 300. Two background threads also talk to the database. One rebuilds the last two minutes of `bees_summary_per_minute` every 60 seconds. The other deletes `bee_frame_observation` rows older than two hours, once at startup and then once an hour.
+Rows go to Supabase and/or SQLite in batches of 300. Two background threads also talk to the database. One rebuilds the last two minutes of `bees_summary_per_minute` every 60 seconds. The other deletes `bee_frame_observation` rows older than two hours, once at startup and then once an hour.
 
 In `demo.py` the annotated frames are piped to an ffmpeg subprocess. The publisher keeps only the latest frame too, so a slow encoder drops frames and never stalls inference. Every 500 frames the log shows how many frames were published and how many were dropped.
 
@@ -136,6 +142,8 @@ SUPABASE_URL=https://<project-ref>.supabase.co
 SUPABASE_KEY=<service-role (secret) key>
 RTSP_URL=rtsp://PI_IP:8554/cam
 PUBLISH_URL=rtsp://localhost:8554/processed
+USE_LOCAL=<0 or 1>
+USE_CLOUD=<0 or 1>
 ```
 
 `PUBLISH_URL` is only read by `demo.py`. `SUPABASE_URL` is the project URL shown in the API settings of the Supabase dashboard, not `https://supabase.com`.
