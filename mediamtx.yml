@@ -1,0 +1,21 @@
+logLevel: info
+
+rtspAddress: :8554
+
+hls: yes
+hlsAddress: :8888
+hlsAlwaysRemux: yes
+hlsSegmentCount: 7
+hlsSegmentDuration: 1s
+hlsAllowOrigins: ['*']
+readTimeout: 30s
+writeTimeout: 30s
+
+rtmp: no
+webrtc: no
+srt: no
+
+paths:
+  processed:
+    source: publisher
+    
