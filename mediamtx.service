@@ -1,0 +1,11 @@
+# /etc/systemd/system/mediamtx.service
+[Unit]
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/mediamtx /etc/mediamtx/mediamtx.yml
+Restart=always
+User=mediamtx
+
+[Install]
+WantedBy=multi-user.target

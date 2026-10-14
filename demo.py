@@ -196,9 +196,9 @@ class StreamPublisher:
                 self.proc.kill()
 
 
-# DB setup - use boolean values in .env file to set which db to use
-use_local = os.environ.get("USE_LOCAL")
-use_cloud = os.environ.get("USE_CLOUD") 
+# DB setup - use 0 or 1 in .env file to set which db to use
+USE_LOCAL = os.environ.get("USE_LOCAL")
+USE_CLOUD = os.environ.get("USE_CLOUD") 
 
 # Supabase Setup
 
@@ -353,21 +353,21 @@ def flush_old_bee_frames_local():
 
 
 def flush_old_bee_frames():
-    if use_local:
+    if USE_LOCAL is "1":
         flush_old_bee_frames_local()
-    if use_cloud:
+    if USE_CLOUD is "1":
         flush_old_bee_frames_cloud()
 
 def update_minute_summary():
-    if use_local:
+    if USE_LOCAL is "1":
         update_minute_summary_local()
-    if use_cloud:
+    if USE_CLOUD is "1":
         update_minute_summary_cloud()
 
 def upload_batch(rows):
-    if use_local:
+    if USE_LOCAL is "1":
         upload_batch_local(rows)
-    if use_cloud:
+    if USE_CLOUD is "1":
         upload_batch_cloud(rows)
 
 
