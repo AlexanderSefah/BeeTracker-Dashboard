@@ -36,7 +36,7 @@ load_dotenv()
 RTSP_URL = os.getenv("RTSP_URL")
 PUBLISH_URL = os.getenv("PUBLISH_URL", "rtsp://localhost:8554/processed")
 
-MODEL_PATH = "best.pt"
+MODEL_PATH = "bee.pt"
 INFERENCE_IMGSZ = 1024
 OUTPUT_DIR = Path("output")
 
@@ -477,10 +477,10 @@ def main():
                 dt = 1.0 / fps
 
             # Newer, doesn't run as well on old beehive setup
-            # results = model.track(frame, persist=True, tracker="botsort.yaml", verbose=False,
-            #                       imgsz=INFERENCE_IMGSZ, device=device, half=(device == "cuda"))
+            results = model.track(frame, persist=True, tracker="botsort.yaml", verbose=False,
+                                  imgsz=INFERENCE_IMGSZ, device=device, half=(device == "cuda"))
 
-            results = model.track(frame, persist=True, verbose=False)
+            # results = model.track(frame, persist=True, verbose=False)
 
 
             vis_frame = frame.copy()
