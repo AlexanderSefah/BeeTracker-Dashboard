@@ -353,21 +353,21 @@ def flush_old_bee_frames_local():
 
 
 def flush_old_bee_frames():
-    if USE_LOCAL is "1":
+    if USE_LOCAL == "1":
         flush_old_bee_frames_local()
-    if USE_CLOUD is "1":
+    if USE_CLOUD == "1":
         flush_old_bee_frames_cloud()
 
 def update_minute_summary():
-    if USE_LOCAL is "1":
+    if USE_LOCAL == "1":
         update_minute_summary_local()
-    if USE_CLOUD is "1":
+    if USE_CLOUD == "1":
         update_minute_summary_cloud()
 
 def upload_batch(rows):
-    if USE_LOCAL is "1":
+    if USE_LOCAL == "1":
         upload_batch_local(rows)
-    if USE_CLOUD is "1":
+    if USE_CLOUD == "1":
         upload_batch_cloud(rows)
 
 
