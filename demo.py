@@ -20,11 +20,13 @@ import time
 import argparse
 import threading
 import subprocess
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from dotenv import load_dotenv
 from ultralytics import YOLO
-from supabase import create_client, Client
+# from supabase import create_client, Client
+from sqlalchemy import insert, text
+from sqlite_database import engine, bee_frame_observation
 import torch
 
 
@@ -34,7 +36,7 @@ load_dotenv()
 RTSP_URL = os.getenv("RTSP_URL")
 PUBLISH_URL = os.getenv("PUBLISH_URL", "rtsp://localhost:8554/processed")
 
-MODEL_PATH = "bee.pt"
+MODEL_PATH = "best.pt"
 INFERENCE_IMGSZ = 1024
 OUTPUT_DIR = Path("output")
 
@@ -194,6 +196,10 @@ class StreamPublisher:
                 self.proc.kill()
 
 
+# DB setup - use boolean values in .env file to set which db to use
+use_local = os.environ.get("USE_LOCAL")
+use_cloud = os.environ.get("USE_CLOUD") 
+
 # Supabase Setup
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL")
@@ -207,8 +213,12 @@ else:
     db: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
     print(f"Connected to Supabase: {SUPABASE_URL}")
 
+# SQLite / SQLAlchemy Setup
 
-def upload_batch(rows):
+
+# OLD SUPABASE FUNCTIONS
+
+def upload_batch_cloud(rows):
     if db is None or not rows:
         return
     try:
@@ -217,7 +227,7 @@ def upload_batch(rows):
         print(f"  Supabase upload error: {e}")
 
 
-def update_minute_summary():
+def update_minute_summary_cloud():
     if db is None:
         return
     try:
@@ -246,7 +256,7 @@ def update_minute_summary():
         print(f"  Minute summary error: {e}")
 
 
-def flush_old_bee_frames():
+def flush_old_bee_frames_cloud():
     if db is None:
         return
     try:
@@ -258,6 +268,108 @@ def flush_old_bee_frames():
         }).execute()
     except Exception as e:
         print(f"  Deletion error: {e}")
+
+
+print("Using SQLite database: bee_tracker.db")
+
+def upload_batch_local(rows):
+    """Insert a batch of bee observations into SQLite."""
+    if not rows:
+        return
+
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                insert(bee_frame_observation),
+                rows,
+            )
+
+    except Exception as e:
+        print(f"  SQLite upload error: {e}")
+
+
+def update_minute_summary_local():
+    """Create/update per-bee minute summaries."""
+
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text("""
+                    INSERT INTO bees_summary_per_minute (
+                        bee_id,
+                        minute_bucket,
+                        avg_speed,
+                        mean_huddling
+                    )
+
+                    SELECT
+                        bee_id,
+                        strftime(
+                            '%Y-%m-%d %H:%M:00',
+                            time_stamp
+                        ) AS minute_bucket,
+                        AVG(speed) AS avg_speed,
+                        NULL AS mean_huddling
+
+                    FROM bee_frame_observation
+
+                    WHERE datetime(time_stamp)
+                        >= datetime('now', '-2 minutes')
+
+                    GROUP BY
+                        bee_id,
+                        strftime(
+                            '%Y-%m-%d %H:%M:00',
+                            time_stamp
+                        )
+
+                    ON CONFLICT (bee_id, minute_bucket)
+                    DO UPDATE SET
+                        avg_speed = excluded.avg_speed,
+                        mean_huddling = excluded.mean_huddling;
+                """)
+            )
+
+    except Exception as e:
+        print(f"  Minute summary error: {e}")
+
+
+def flush_old_bee_frames_local():
+    """Delete observations older than two hours."""
+
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text("""
+                    DELETE FROM bee_frame_observation
+                    WHERE datetime(time_stamp)
+                        < datetime('now', '-2 hours');
+                """)
+            )
+
+    except Exception as e:
+        print(f"  Deletion error: {e}")
+
+
+
+def flush_old_bee_frames():
+    if use_local:
+        flush_old_bee_frames_local()
+    if use_cloud:
+        flush_old_bee_frames_cloud()
+
+def update_minute_summary():
+    if use_local:
+        update_minute_summary_local()
+    if use_cloud:
+        update_minute_summary_cloud()
+
+def upload_batch(rows):
+    if use_local:
+        upload_batch_local(rows)
+    if use_cloud:
+        upload_batch_cloud(rows)
+
 
 
 def flush_worker():
@@ -364,11 +476,15 @@ def main():
             if dt <= 0 or dt > 1.0:
                 dt = 1.0 / fps
 
-            results = model.track(frame, persist=True, verbose=False,
-                                  imgsz=INFERENCE_IMGSZ, device=device, half=(device == "cuda"))
+            # Newer, doesn't run as well on old beehive setup
+            # results = model.track(frame, persist=True, tracker="botsort.yaml", verbose=False,
+            #                       imgsz=INFERENCE_IMGSZ, device=device, half=(device == "cuda"))
+
+            results = model.track(frame, persist=True, verbose=False)
+
 
             vis_frame = frame.copy()
-            now = datetime.now().isoformat()
+            now = datetime.now(timezone.utc)#.isoformat()
 
             for box in results[0].boxes:
                 x1, y1, x2, y2 = map(int, box.xyxy[0])
@@ -468,8 +584,7 @@ def main():
     final_fps = frame_num / elapsed if elapsed > 0 else 0
     print(f"\n{frame_num} frames in {elapsed:.1f}s ({final_fps:.1f} FPS)")
     print(f"Local backup: {csv_path}")
-    if db:
-        print("Data uploaded to Supabase: bee_frame_observation table")
+    print("Data saved to SQLite: bee_tracker.db")
 
 
 if __name__ == "__main__":
