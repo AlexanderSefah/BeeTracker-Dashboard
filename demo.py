@@ -15,6 +15,7 @@ os.environ["OPENCV_FFMPEG_CAPTURE_OPTIONS"] = (
 )
 
 import cv2
+from head_overlay import draw_head_boxes
 import numpy as np
 import time
 import argparse
@@ -36,7 +37,7 @@ load_dotenv()
 RTSP_URL = os.getenv("RTSP_URL")
 PUBLISH_URL = os.getenv("PUBLISH_URL", "rtsp://localhost:8554/processed")
 
-MODEL_PATH = "bee.pt"
+MODEL_PATH = "honeybee.pt"
 INFERENCE_IMGSZ = 1024
 OUTPUT_DIR = Path("output")
 
@@ -536,6 +537,8 @@ def main():
                     pt1 = (int(trail[i-1][0]), int(trail[i-1][1]))
                     pt2 = (int(trail[i][0]), int(trail[i][1]))
                     cv2.line(vis_frame, pt1, pt2, color, thick)
+
+            draw_head_boxes(vis_frame, results[0])
 
             elapsed = time.time() - start_time
             actual_fps = frame_num / elapsed if elapsed > 0 else 0
