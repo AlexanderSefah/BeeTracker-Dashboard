@@ -1,0 +1,32 @@
+{
+  "repo_local": {
+    "name": "Repository local database run",
+    "group": "Repository DB",
+    "observations": 35521,
+    "tracked_observations": 35521,
+    "bee_track_ids": 17,
+    "metric_minutes": 0,
+    "start": "2026-09-29 21:11:38.719657",
+    "end": "2026-09-29 21:20:22.011224"
+  },
+  "paired_group_1": {
+    "name": "Paired test Group 1",
+    "group": "Group 1",
+    "observations": 38709,
+    "tracked_observations": 26128,
+    "bee_track_ids": 127,
+    "metric_minutes": 35,
+    "start": "2026-11-12 21:44:37.092288+00:00",
+    "end": "2026-11-12 22:52:56.834041+00:00"
+  },
+  "paired_group_2": {
+    "name": "Paired test Group 2",
+    "group": "Group 2",
+    "observations": 55131,
+    "tracked_observations": 41747,
+    "bee_track_ids": 162,
+    "metric_minutes": 33,
+    "start": "2026-11-12 23:09:18.048645+00:00",
+    "end": "2026-11-13 00:10:25.320245+00:00"
+  }
+}

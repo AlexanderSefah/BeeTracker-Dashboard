@@ -1,9 +1,4 @@
-ultralytics
-opencv-python
-pandas
-matplotlib
-openpyxl
-scipy
-supabase
-python-dotenv
-SQLAlchemy
+streamlit>=1.35
+pandas>=2.0
+plotly>=5.20
+scipy>=1.10
